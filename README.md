@@ -21,6 +21,10 @@ It’s built to make media management on your PC feel as smooth, clean and intui
 ![Browse pictures](./images/a.png "Browse")
 ![Browse pictures](./images/b.png "Browse")
 
+### How to use
+
+After launching the app, add your image folders. The application will automatically refresh and import your media.
+
 ## Requirements
 - Windows 10 / 11
 - OCR requires the corresponding Windows language pack to be installed
