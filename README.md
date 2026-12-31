@@ -1,7 +1,7 @@
 # Photos Lite
 
 🌐 Languages:
-[English](README.md) | [简体中文](README-zh-CN.md)
+[English](README.md) | [繁體中文](README-zh-CN.md)
 
 Lightweight Photo Management & Screenshot Tool for Windows (Beta)
 
