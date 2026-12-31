@@ -1,0 +1,47 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;overflow:hidden;cursor:crosshair;user-select:none;background:#000}
+#bg{position:fixed;inset:0;width:100%;height:100%}#dim{position:fixed;inset:0;background:rgba(0,0,0,.18);backdrop-filter:blur(4px);display:none}
+#box{position:fixed;display:none;box-sizing:border-box;border:2px solid #a8a8a8;background:transparent;box-shadow:0 0 0 1px #0008;pointer-events:none}
+#tip:empty{display:none}#tip{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:#000c;color:#fff;padding:7px 16px;border-radius:16px;font:13px "Segoe UI","Microsoft JhengHei",sans-serif;pointer-events:none;white-space:nowrap}
+</style></head><body><img id="bg" draggable="false"><div id="dim"></div><div id="box"></div><div id="tip"></div><script src="i18n.js"></script><script>
+const T=window.__TAURI__,inv=T.core.invoke,win=T.window.getCurrentWindow(),$=i=>document.getElementById(i),box=$('box'),bg=$('bg');
+let I;try{const raw=new URLSearchParams(location.search).get('data');I=raw?JSON.parse(raw):JSON.parse(localStorage.shotInfo||'null');if(!I)throw new Error('Missing screenshot session data')}catch(e){document.body.innerHTML='<div style="padding:18px;color:white;font:14px Segoe UI;background:#222">Screenshot could not start: '+String(e.message||e)+'</div>';throw e;}
+const k=()=>I.w/innerWidth,wins=()=>((I.windows||[]).map(w=>({id:w.id,x:(w.x-I.x)/k(),y:(w.y-I.y)/k(),w:w.w/k(),h:w.h/k()}))),at=(x,y)=>wins().findIndex(r=>x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h);
+const show=r=>{const d=$('dim');box.style.display=r?'block':'none';d.style.display=r?'block':'none';if(!r)return;Object.assign(box.style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px'});
+ const a=r.x+'px',c=r.y+'px',e=r.x+r.w+'px',f=r.y+r.h+'px';d.style.clipPath=`polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,${a} ${c},${a} ${f},${e} ${f},${e} ${c},${a} ${c})`};
+const target=(x,y)=>{const i=at(x,y);return i<0?{x:0,y:0,w:innerWidth,h:innerHeight}:wins()[i]};
+let drag=null,done=false;
+function hover(x,y){show(target(x,y))}
+async function take(r){
+ if(done)return;done=true;$('tip').textContent=!/^(zh|cn|$)/.test(I.lang||'')?'Saving screenshot…':'正在儲存截圖…';
+ try{
+  const all=wins(),n=(I.windows||[]).findIndex(q=>q.id===r.id),covered=all.slice(0,Math.max(0,n)).some(q=>q.x<r.x+r.w-2&&q.x+q.w>r.x+2&&q.y<r.y+r.h-2&&q.y+q.h>r.y+2);
+  if(r.id&&covered){try{const p=I.path.replace(/\.png$/,'-w.png');await inv('capture_window',{id:r.id,path:p});await T.event.emit('shot-done',{path:p,mon:{x:I.x,y:I.y,w:I.w,h:I.h}});return await win.close()}catch(e){}}
+  const x=Math.max(0,r.x),y=Math.max(0,r.y),w=Math.min(innerWidth,r.x+r.w)-x,h=Math.min(innerHeight,r.y+r.h)-y;
+  if(w<2||h<2)throw new Error('Empty selection');
+  const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*k()));c.height=Math.max(1,Math.round(h*k()));
+  const ctx=c.getContext('2d');ctx.drawImage(bg,x*k(),y*k(),c.width,c.height,0,0,c.width,c.height);
+  const path=I.path.replace(/\.png$/,'-c.png'),b=Uint8Array.from(atob(c.toDataURL('image/png').split(',')[1]),ch=>ch.charCodeAt(0));
+  await inv('save',b,{headers:{'x-path':encodeURIComponent(path)}});
+  await T.event.emit('shot-done',{path,mon:{x:I.x,y:I.y,w:I.w,h:I.h}});
+  await win.close();
+ }catch(e){done=false;$('tip').textContent=(!/^(zh|cn|$)/.test(I.lang||'')?'Capture failed: ':'截圖失敗：')+String(e.message||e)}
+}
+addEventListener('pointerdown',e=>{if(e.button==0&&I.mode!='window'){e.preventDefault();drag={x:e.clientX,y:e.clientY}}});
+addEventListener('pointermove',e=>{if(!drag){hover(e.clientX,e.clientY);return}const r={x:Math.min(drag.x,e.clientX),y:Math.min(drag.y,e.clientY),w:Math.abs(e.clientX-drag.x),h:Math.abs(e.clientY-drag.y)};drag.r=r;drag.moved=drag.moved||r.w>6||r.h>6;show(drag.moved?r:null)});
+const cancel=()=>{if(done)return;done=true;T.event.emit('shot-cancel');win.close()};
+addEventListener('pointerup',e=>{if(e.button!=0)return;e.preventDefault();if(I.mode=='window')return take(target(e.clientX,e.clientY));if(!drag)return;const d=drag;drag=null;take(d.moved&&d.r.w>6&&d.r.h>6?d.r:target(e.clientX,e.clientY))});
+addEventListener('contextmenu',e=>{e.preventDefault();drag=null;cancel()});
+addEventListener('keydown',e=>{if(e.key=='Escape'){T.event.emit('shot-cancel');win.close()}});
+(async()=>{try{const bytes=await inv('read',{path:I.path});const u=URL.createObjectURL(new Blob([bytes],{type:'image/png'}));bg.onload=async()=>{try{await win.setPosition(new T.dpi.PhysicalPosition(I.x,I.y));await win.setSize(new T.dpi.PhysicalSize(I.w,I.h));await win.show();await win.setFocus();if(I.mode=='ocr')return runOcr();if(!drag)hover((I.cx-I.x)/k(),(I.cy-I.y)/k())}catch(e){$('tip').textContent='Screenshot window error: '+String(e)}};bg.onerror=()=>{$('tip').textContent='Could not load captured screen'};bg.src=u}catch(e){$('tip').textContent='Could not read captured screen: '+String(e);await win.show()}})();
+</script><script>addEventListener('mouseover',e=>{const x=e.target.closest&&e.target.closest('[title]');if(x){x.setAttribute('aria-label',x.title);x.removeAttribute('title')}},true)</script><style>#ocr{position:fixed;left:0;top:0;cursor:text}#ocr>div{position:absolute;user-select:text;color:transparent;white-space:pre;line-height:1}#ocr b{display:inline-block;font-weight:400;transform-origin:0 0}#ocr ::selection{background:#0a84ff66;color:transparent}</style><div id="ocr"></div><script>
+function ocrDraw(layer,rows,iw,ih,cv){
+ const c=cv.getBoundingClientRect(),W=c.width,H=c.height;Object.assign(layer.style,{inset:'auto',left:'0',top:'0',width:W+'px',height:H+'px',transformOrigin:'0 0'});
+ const lines=new Map();rows.forEach(q=>{if(!lines.has(q.line))lines.set(q.line,[]);lines.get(q.line).push(q)});
+ for(const [n,ws] of lines){const y=Math.min(...ws.map(q=>q.y)),h=Math.max(...ws.map(q=>q.y+q.h))-y;ws.forEach((q,i)=>{const next=ws[i+1],gap=next?next.x-q.x-q.w:-1,w=gap>0&&gap<h?next.x-q.x:q.w,d=document.createElement('div'),b=document.createElement('b');b.textContent=q.text;d.dataset.line=n;d.style.cssText=`left:${q.x/iw*100}%;top:${y/ih*100}%;width:${w/iw*100}%;height:${h/ih*100}%`;d.append(b);layer.append(d);b.style.fontSize=d.offsetHeight*.85+'px';d.style.lineHeight=d.offsetHeight+'px';b.style.transform=`scaleX(${d.offsetWidth/(b.offsetWidth||1)})`})}
+ const tick=()=>{const p=layer.offsetParent;if(!p||!layer.childElementCount)return;const r=cv.getBoundingClientRect(),o=p.getBoundingClientRect();layer.style.transform=`translate(${r.left-o.left+p.scrollLeft}px,${r.top-o.top+p.scrollTop}px) scale(${r.width/W},${r.height/H})`;requestAnimationFrame(tick)};tick()}
+function ocrText(l){const s=getSelection();if(!s.rangeCount||s.isCollapsed)return'';const g=s.getRangeAt(0),cjk=/[\u3040-\u30ff\u3400-\u9fff\uff00-\uffef\u3000-\u303f]/;let out='',line;for(const d of l.children){const t=d.firstChild.firstChild;if(!t||!g.intersectsNode(t))continue;const part=t.data.slice(t==g.startContainer?g.startOffset:0,t==g.endContainer?g.endOffset:t.length);if(!part)continue;if(out)out+=d.dataset.line!==line?'\n':cjk.test(out.slice(-1))&&cjk.test(part[0])?'':' ';out+=part;line=d.dataset.line}return out}
+async function runOcr(){const l=document.getElementById('ocr'),img=document.getElementById('bg');try{await new Promise(r=>setTimeout(r,150));let rows=JSON.parse(await window.__TAURI__.core.invoke('ocr',{path:I.path})||'[]');if(!Array.isArray(rows))rows=[rows];ocrDraw(l,rows.filter(q=>q&&q.text&&q.w>0&&q.h>0),img.naturalWidth,img.naturalHeight,img)}catch(e){document.getElementById('tip').textContent=String(e)}}
+if(I.mode=='ocr'){document.documentElement.style.cursor=document.body.style.cursor='default';for(const n of ['pointerdown','pointermove','pointerup'])addEventListener(n,e=>e.stopImmediatePropagation(),true);
+addEventListener('mouseup',()=>{const l=document.getElementById('ocr'),t=ocrText(l);if(t)navigator.clipboard.writeText(t).catch(()=>{})});addEventListener('copy',e=>{const t=ocrText(document.getElementById('ocr'));if(t){e.clipboardData.setData('text/plain',t);e.preventDefault()}})}
+</script></body></html>

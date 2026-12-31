@@ -1,0 +1,27 @@
+{
+ "identifier": "default",
+ "windows": [
+  "main",
+  "shot-*",
+  "pop-*",
+  "edit-*"
+ ],
+ "permissions": [
+  "core:default",
+  "dialog:default",
+  "drag:default",
+  "core:window:allow-minimize",
+  "core:window:allow-toggle-maximize",
+  "core:window:allow-close",
+  "core:window:allow-start-dragging",
+  "core:window:allow-is-maximized",
+  "core:webview:allow-create-webview-window",
+  "core:window:allow-set-position",
+  "core:window:allow-set-size",
+  "core:window:allow-show",
+  "core:window:allow-hide",
+  "core:window:allow-set-focus",
+  "global-shortcut:allow-register",
+  "global-shortcut:allow-unregister-all"
+ ]
+}

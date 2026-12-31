@@ -1,0 +1,17 @@
+<!DOCTYPE html><meta charset="utf-8"><style>
+html,body{margin:0;background:transparent;overflow:hidden;user-select:none;font:14px "Segoe UI",sans-serif}
+#m{--bg:rgba(40,40,44,.86);--fg:#fff;position:fixed;inset:4px;padding:8px;border-radius:22px;background:var(--bg);color:var(--fg);box-shadow:inset 1px 1px 1px rgba(255,255,255,.35),inset -1px -1px 1px rgba(255,255,255,.18)}
+#m.light{--bg:rgba(248,248,250,.9);--fg:#1d1d1f}
+#m div{padding:8px 14px;border-radius:14px}#m div:hover{background:rgba(128,128,128,.28)}hr{border:0;border-top:1px solid rgba(128,128,128,.35);margin:4px 10px}
+</style><div id="m"></div><script src="i18n.js"></script><script>
+const T=window.__TAURI__,win=T.webviewWindow.getCurrentWebviewWindow(),q=new URLSearchParams(location.search),m=document.getElementById('m'),l=q.get('lang'),t=(cn,tw,en)=>l=='cn'?cn:l=='zh'?tw:tr(l,en);
+if(q.get('theme')=='light')m.className='light';
+m.innerHTML=`<div data-a="open">${t('打开 Photos Lite','開啟 Photos Lite','Open Photos Lite')}</div><div data-a="shot">${t('截图','截圖','Screenshot')}</div><div data-a="ocr">${t('OCR 截图','OCR 截圖','OCR Screenshot')}</div><hr><div data-a="quit">${t('退出','結束','Quit')}</div>`;
+let done=false;
+m.onclick=async e=>{const a=e.target.dataset.a;if(!a||done)return;done=true;
+ if(a=='open')await T.core.invoke('open_main');else if(a=='quit')await T.core.invoke('quit_app');else{await win.hide().catch(()=>{});await new Promise(r=>setTimeout(r,150));await T.event.emit('tray-cmd',a)}
+ win.close()};
+const close=()=>{if(!done){done=true;win.close()}};
+addEventListener('keydown',e=>{if(e.key=='Escape')close()});addEventListener('contextmenu',e=>e.preventDefault());
+(async()=>{const s=await win.outerSize(),x=+q.get('x'),y=+q.get('y');await win.setPosition(new T.dpi.PhysicalPosition(Math.round(x-s.width),Math.round(y>s.height?y-s.height:y)));await win.show();await win.setFocus();addEventListener('blur',close)})();
+</script>

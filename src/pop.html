@@ -1,0 +1,25 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;overflow:hidden;background:transparent;height:100%;user-select:none;cursor:pointer}body{box-sizing:border-box}#op{position:fixed;left:15%;width:55%;bottom:10px;display:none}body.pin{cursor:move}.fb{position:fixed;display:none;width:30px;height:30px;border:0;border-radius:50%;background:#000a;color:#fff;font-size:16px;cursor:pointer;z-index:2}#cx{left:10px;top:10px}#ok{right:10px;top:10px}#pen{right:10px;bottom:10px}img{width:100%;height:100%;object-fit:cover;display:block;box-sizing:border-box;border:4px solid #fff;border-radius:8px}
+</style></head><body><img id="img" draggable="false"><input type="range" id="op" min="0.15" max="1" step="0.05" value="1"><button class="fb" id="cx">✕</button><button class="fb" id="ok">✓</button><button class="fb" id="pen">✎</button><script src="i18n.js"></script><script>
+const T=window.__TAURI__,inv=T.core.invoke,win=T.window.getCurrentWindow(),P=(()=>{const q=new URLSearchParams(location.search).get('data');return q?JSON.parse(q):JSON.parse(localStorage.popInfo)})(),img=document.getElementById('img');
+let sf=1,bw=240,bh=160,k=1,grown=false,timer=0,gone=false;
+const place=async()=>{const w=Math.round(bw*k),h=Math.round(bh*k);await win.setSize(new T.dpi.PhysicalSize(w,h));await win.setPosition(new T.dpi.PhysicalPosition(P.mx+P.mw-w-Math.round(16*sf),P.my+P.mh-h-Math.round(60*sf)))};
+const arm=()=>{clearTimeout(timer);timer=setTimeout(away,3000)};
+async function away(){if(gone)return;gone=true;clearTimeout(timer);if(!P.saved)await T.event.emit('shot-keep',{path:P.path});const p=await win.outerPosition(),end=P.mx+P.mw;for(let i=1;i<=10;i++){await win.setPosition(new T.dpi.PhysicalPosition(Math.round(p.x+(end-p.x)*i/10),p.y));await new Promise(r=>setTimeout(r,16))}win.close()}
+document.body.onmouseenter=()=>{clearTimeout(timer);win.setFocus()};document.body.onmouseleave=()=>{if(!grown)arm()};
+const op=document.getElementById('op'),fade=v=>{op.value=v;document.body.style.opacity=op.value};
+op.oninput=()=>fade(op.value);op.onclick=op.onpointerdown=e=>e.stopPropagation();
+const pin=()=>{if(grown)return;grown=true;clearTimeout(timer);document.body.classList.add('pin');T.event.emit('shot-pinned')};
+let zq=Promise.resolve();const zoom=(fx,fy)=>zq=zq.then(async()=>{const p=await win.outerPosition(),z=await win.outerSize(),w=Math.round(bw*k),h=Math.round(bh*k);await win.setSize(new T.dpi.PhysicalSize(w,h));await win.setPosition(new T.dpi.PhysicalPosition(Math.round(p.x+(z.width-w)*fx),Math.round(p.y+(z.height-h)*fy)))}).catch(()=>{});
+addEventListener('wheel',e=>{e.preventDefault();if(gone)return;clearTimeout(timer);if(e.ctrlKey){pin();return fade(+op.value+(e.deltaY<0?.08:-.08))}if(e.deltaY>0&&!grown)return away();pin();const max=Math.max(1,Math.min(P.mw*.95/bw,P.mh*.95/bh));k=Math.max(1,Math.min(max,e.deltaY<0?k*1.2:k/1.2));zoom(e.clientX/innerWidth,e.clientY/innerHeight)},{passive:false});
+const edit=async()=>{if(gone)return;gone=true;clearTimeout(timer);try{await T.event.emit('shot-edit',{path:P.path,lang:P.lang||'en'});await new Promise(r=>setTimeout(r,250));await win.close()}catch(e){gone=false;arm()}};
+let down=null;addEventListener('pointerdown',e=>{if(e.button==0&&e.target===img)down=[e.screenX,e.screenY]});addEventListener('pointerup',()=>down=null);
+addEventListener('pointermove',e=>{if(grown&&down&&Math.hypot(e.screenX-down[0],e.screenY-down[1])>4){down=null;win.startDragging()}});
+document.body.onclick=()=>{if(grown)win.setFocus();else edit()};const keep=async()=>{if(gone)return;gone=true;await T.event.emit('shot-keep',{path:P.path,force:true});await new Promise(r=>setTimeout(r,150));win.close()};
+for(const [id,fn] of [['cx',()=>{gone=true;win.close()}],['ok',keep],['pen',edit]]){const b=document.getElementById(id);b.onclick=e=>{e.stopPropagation();fn()};b.ondblclick=e=>e.stopPropagation()}
+addEventListener('pointermove',e=>{if(!grown)return;const x=e.clientX,y=e.clientY,W=innerWidth,H=innerHeight,near=(a,b)=>Math.hypot(x-a,y-b)<70,set=(i,v)=>document.getElementById(i).style.display=v?'block':'none';set('cx',near(25,25));set('ok',near(W-25,25));set('pen',near(W-25,H-25));set('op',y>H-50)});
+document.documentElement.onpointerleave=()=>['cx','ok','pen','op'].forEach(i=>document.getElementById(i).style.display='none');
+document.body.ondblclick=()=>{if(grown)edit()};
+addEventListener('keydown',async e=>{if(e.key!='Escape')return;if(!grown)return away();if(gone)return;gone=true;await T.event.emit('shot-keep',{path:P.path,force:true});await new Promise(r=>setTimeout(r,150));win.close()});
+(async()=>{const u=URL.createObjectURL(new Blob([await inv('read',{path:P.path})],{type:'image/png'}));img.onload=async()=>{sf=await win.scaleFactor();bw=Math.round(240*sf);bh=Math.round(Math.max(60*sf,Math.min(bw*img.naturalHeight/img.naturalWidth,P.mh*.4)));await place();await win.show();arm()};img.src=u})();
+</script><script>addEventListener('mouseover',e=>{const x=e.target.closest&&e.target.closest('[title]');if(x){x.setAttribute('aria-label',x.title);x.removeAttribute('title')}},true)</script></body></html>
